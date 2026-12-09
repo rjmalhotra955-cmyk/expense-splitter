@@ -12,6 +12,7 @@ app.use(cors());
 app.use(express.json());
 //routes
 const authRoutes = require('./routes/authRoutes');
+const groupRoutes = require('./routes/groupRoutes');
 
 
 // Health check route
@@ -19,6 +20,7 @@ app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', message: 'Expense Splitter API is running' });
 });
 app.use('/api/auth', authRoutes);
+app.use('/api/groups', groupRoutes);
 
 
 
