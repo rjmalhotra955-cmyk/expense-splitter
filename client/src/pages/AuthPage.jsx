@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import './AuthPage.css';
+import '../styles/AuthPage.css';
 
 export default function AuthPage() {
   const [isLogin, setIsLogin] = useState(true);

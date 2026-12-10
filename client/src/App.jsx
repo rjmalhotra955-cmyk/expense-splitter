@@ -1,21 +1,13 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import AuthPage from './pages/AuthPage';
+import Dashboard from './pages/DashBoard';
+import GroupDetail from './pages/GroupDetail';
 
 const ProtectedRoute = ({ children }) => {
   const { user } = useAuth();
   return user ? children : <Navigate to="/" replace />;
 };
-
-function TempDashboard() {
-  const { user, logout } = useAuth();
-  return (
-    <div style={{ padding: '2rem' }}>
-      <h2>Welcome, {user?.name}!</h2>
-      <button onClick={logout}>Logout</button>
-    </div>
-  );
-}
 
 export default function App() {
   return (
@@ -27,7 +19,15 @@ export default function App() {
             path="/dashboard"
             element={
               <ProtectedRoute>
-                <TempDashboard />
+                <Dashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/groups/:groupId"
+            element={
+              <ProtectedRoute>
+                <GroupDetail />
               </ProtectedRoute>
             }
           />
