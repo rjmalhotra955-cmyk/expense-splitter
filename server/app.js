@@ -13,14 +13,17 @@ app.use(express.json());
 //routes
 const authRoutes = require('./routes/authRoutes');
 const groupRoutes = require('./routes/groupRoutes');
-
+const expenseRoutes = require('./routes/expenseRoutes');
 
 // Health check route
 app.get('/api/health', (req, res) => {
   res.status(200).json({ status: 'OK', message: 'Expense Splitter API is running' });
 });
+
+//API routes
 app.use('/api/auth', authRoutes);
 app.use('/api/groups', groupRoutes);
+app.use('/api/expenses', expenseRoutes);
 
 
 
