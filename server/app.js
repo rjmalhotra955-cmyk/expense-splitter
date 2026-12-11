@@ -8,7 +8,17 @@ connectDB();
 
 const app = express();
 
-app.use(cors());
+const allowedOrigins = [
+  'http://localhost:5173',
+  process.env.CLIENT_URL,
+];
+
+app.use(
+  cors({
+    origin: allowedOrigins.filter(Boolean),
+    credentials: true,
+  })
+);
 app.use(express.json());
 //routes
 const authRoutes = require('./routes/authRoutes');
