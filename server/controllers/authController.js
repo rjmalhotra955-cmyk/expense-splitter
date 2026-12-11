@@ -1,9 +1,19 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const crypto = require('crypto');
+const redis = require('../config/redis');
+
 
 const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  return jwt.sign(
+    { id },
+    process.env.JWT_SECRET,
+    {
+      expiresIn: '5h',
+      jwtid: crypto.randomUUID(),
+    }
+  );
 };
 
 // @desc    Register a new user
@@ -98,4 +108,34 @@ const searchUsers = async (req, res) => {
     }
 };
 
-module.exports = { registerUser, loginUser, searchUsers };
+//@desc    Logout user by revoking JWT
+// @route   POST /api/auth/logout
+
+
+const logoutUser = async (req, res) => {
+  try {
+    const { jti, exp } = req.tokenPayload;
+
+    const remainingSeconds = exp - Math.floor(Date.now() / 1000);
+
+    if (remainingSeconds > 0) {
+      await redis.set(
+        `blacklist:${jti}`,
+        'revoked',
+        'EX',
+        remainingSeconds
+      );
+    }
+
+    res.status(200).json({
+      message: 'Logged out successfully',
+    });
+  } catch (error) {
+    res.status(500).json({
+      message: 'Logout failed',
+    });
+  }
+};
+
+
+module.exports = { registerUser, loginUser, searchUsers, logoutUser };
