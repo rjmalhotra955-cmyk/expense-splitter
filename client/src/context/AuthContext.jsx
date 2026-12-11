@@ -23,11 +23,16 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
-  const logout = () => {
+  const logout = async () => {
+  try {
+    await API.post('/auth/logout');
+  } catch (error) {
+    console.error('Server-side logout failed:', error);
+  } finally {
     localStorage.removeItem('userInfo');
     setUser(null);
-  };
-
+  }
+};
   return (
     <AuthContext.Provider value={{ user, login, register, logout }}>
       {children}

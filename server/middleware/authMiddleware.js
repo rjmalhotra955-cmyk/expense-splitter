@@ -1,5 +1,6 @@
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
+const redis = require('../config/redis');
 require('dotenv').config();
 
 const protect = async (req, res, next) => {
@@ -9,6 +10,14 @@ const protect = async (req, res, next) => {
     try {
       token = req.headers.authorization.split(' ')[1];
       const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      req.tokenPayload = decoded;
+      const isRevoked = await redis.get(`blacklist:${decoded.jti}`);
+
+      if (isRevoked) {
+        return res.status(401).json({
+          message: 'Token has been revoked. Please login again.',
+        });
+      }
 
       req.user = await User.findById(decoded.id).select('-passwordHash');
       if (!req.user) {
