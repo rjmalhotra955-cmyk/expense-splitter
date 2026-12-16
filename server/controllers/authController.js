@@ -18,7 +18,7 @@ const generateToken = (id) => {
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
-const registerUser = async (req, res) => {
+const registerUser = async (req, res, next) => {
   try {
     const { name, email, password } = req.body;
 
@@ -46,13 +46,13 @@ const registerUser = async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 // @desc    Authenticate user & get token
 // @route   POST /api/auth/login
-const loginUser = async (req, res) => {
+const loginUser = async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
@@ -73,7 +73,7 @@ const loginUser = async (req, res) => {
       token: generateToken(user._id),
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
@@ -82,7 +82,7 @@ const loginUser = async (req, res) => {
 // Helper to escape special regex characters
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-const searchUsers = async (req, res) => {
+const searchUsers = async (req, res, next) => {
   try {
     const { email } = req.query;
     
@@ -104,7 +104,7 @@ const searchUsers = async (req, res) => {
     res.json(users);
     } catch (error) {
         console.error('Search error:', error); // Log internally
-        res.status(500).json({ message: 'Internal server error' }); // Generic message to user
+        next(error);
     }
 };
 
@@ -112,7 +112,7 @@ const searchUsers = async (req, res) => {
 // @route   POST /api/auth/logout
 
 
-const logoutUser = async (req, res) => {
+const logoutUser = async (req, res, next) => {
   try {
     const { jti, exp } = req.tokenPayload;
 
@@ -131,9 +131,7 @@ const logoutUser = async (req, res) => {
       message: 'Logged out successfully',
     });
   } catch (error) {
-    res.status(500).json({
-      message: 'Logout failed',
-    });
+    next(error);
   }
 };
 

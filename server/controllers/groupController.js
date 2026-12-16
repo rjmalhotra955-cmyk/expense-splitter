@@ -7,7 +7,7 @@ const User = require('../models/User');
 
 // @desc    Create a new group
 // @route   POST /api/groups
-const createGroup = async (req, res) => {
+const createGroup = async (req, res, next) => {
   try {
     const { name, description } = req.body;
 
@@ -28,13 +28,13 @@ const createGroup = async (req, res) => {
 
     res.status(201).json(populatedGroup);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all groups for logged-in user
 // @route   GET /api/groups
-const getUserGroups = async (req, res) => {
+const getUserGroups = async (req, res, next) => {
   try {
     const groups = await Group.find({ members: req.user._id })
       .populate('members', 'name email')
@@ -42,13 +42,13 @@ const getUserGroups = async (req, res) => {
 
     res.json(groups);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get single group details
 // @route   GET /api/groups/:groupId
-const getGroupById = async (req, res) => {
+const getGroupById = async (req, res, next) => {
   try {
     const group = await Group.findById(req.params.groupId)
       .populate('members', 'name email')
@@ -68,13 +68,13 @@ const getGroupById = async (req, res) => {
 
     res.json(group);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 // @desc    Add a registered user to a group by email or userId
 // @route   POST /api/groups/:groupId/members
-const addMember = async (req, res) => {
+const addMember = async (req, res, next) => {
   try {
     const { email } = req.body;
     if (!email) {
@@ -116,7 +116,7 @@ const addMember = async (req, res) => {
 
     res.json(updatedGroup);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
