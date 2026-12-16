@@ -6,7 +6,7 @@ const mongoose = require('mongoose');
 // @route   POST /api/expenses
 const addExpense = async (req, res) => {
   try {
-    const { groupId, description, amount, paidBy, splitType = 'EQUAL', splits } = req.body;
+    const { groupId, description, amount, splitType = 'EQUAL', splits } = req.body;
 
     if (!groupId || !description || !amount || !Number.isInteger(amount) || amount <= 0) {
       return res.status(400).json({
@@ -25,7 +25,7 @@ const addExpense = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to add expenses to this group' });
     }
 
-    const payerId = paidBy || req.user._id;
+    const payerId = req.user._id;
     let calculatedSplits = [];
 
     if (splitType === 'EQUAL') {
