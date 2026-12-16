@@ -4,7 +4,7 @@ const { calculateGroupBalances } = require('../utils/simplifyDebts');
 const mongoose = require('mongoose');
 // @desc    Add a new expense (EQUAL, EXACT, or PERCENTAGE)
 // @route   POST /api/expenses
-const addExpense = async (req, res) => {
+const addExpense = async (req, res, next) => {
   try {
     const { groupId, description, amount, splitType = 'EQUAL', splits } = req.body;
 
@@ -142,13 +142,13 @@ const addExpense = async (req, res) => {
 
     res.status(201).json(populatedExpense);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 // @desc    Get all expenses and simplified balances for a group
 // @route   GET /api/expenses/group/:groupId
-const getGroupExpensesAndBalances = async (req, res) => {
+const getGroupExpensesAndBalances = async (req, res, next) => {
   try {
     const { groupId } = req.params;
 
@@ -178,25 +178,27 @@ const getGroupExpensesAndBalances = async (req, res) => {
       simplifiedTransactions,
     });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    next(error);
   }
 };
 
 
 // @desc    Record a validated, atomic settlement payment between two group members
 // @route   POST /api/expenses/settle
-const settleDebt = async (req, res) => {
-  const session = await mongoose.startSession();
-  session.startTransaction();
+
+const settleDebt = async (req, res, next) => {
+  let session;
 
   try {
+    session = await mongoose.startSession();
+    session.startTransaction();
+
     const { groupId, paidTo, amount } = req.body;
-    // 1. Enforce paidBy as the authenticated user (prevent spoofing another member)
+
+    // 1. Enforce paidBy as the authenticated user
     const paidBy = req.user._id.toString();
 
     if (!groupId || !paidTo || !Number.isInteger(amount) || amount <= 0) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({
         message: 'groupId, paidTo, and a positive integer amount (in paise) are required',
       });
@@ -204,64 +206,83 @@ const settleDebt = async (req, res) => {
 
     // 2. Prevent paying yourself
     if (paidBy === paidTo.toString()) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ message: 'You cannot record a settlement to yourself' });
+      return res.status(400).json({
+        message: 'You cannot record a settlement to yourself',
+      });
     }
 
-    const group = await Group.findById(groupId).populate('members', 'name email').session(session);
+    const group = await Group.findById(groupId)
+      .populate('members', 'name email')
+      .session(session);
+
     if (!group) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(404).json({ message: 'Group not found' });
+      return res.status(404).json({
+        message: 'Group not found',
+      });
     }
 
-    // 3. Verify both paidBy and paidTo are members of the group
+    // 3. Verify both users are group members
     const memberIds = group.members.map((m) => m._id.toString());
-    if (!memberIds.includes(paidBy) || !memberIds.includes(paidTo.toString())) {
-      await session.abortTransaction();
-      session.endSession();
+
+    if (
+      !memberIds.includes(paidBy) ||
+      !memberIds.includes(paidTo.toString())
+    ) {
       return res.status(403).json({
         message: 'Both payer and recipient must be active members of the group',
       });
     }
 
-    // 4. Recalculate current balances inside the transaction to prevent race conditions
+    // 4. Recalculate current balances inside the transaction
     const expenses = await Expense.find({ groupId }).session(session);
-    const { memberBalances } = calculateGroupBalances(group.members, expenses);
 
-    const payerBalanceObj = memberBalances.find((b) => b.user._id === paidBy);
-    const recipientBalanceObj = memberBalances.find((b) => b.user._id === paidTo.toString());
+    const { memberBalances } = calculateGroupBalances(
+      group.members,
+      expenses
+    );
 
-    // Remember: negative netBalance means the user owes money; positive means they are owed money
-    const payerTotalDebt = payerBalanceObj ? Math.abs(Math.min(0, payerBalanceObj.netBalance)) : 0;
+    const payerBalanceObj = memberBalances.find(
+      (b) => b.user._id === paidBy
+    );
+
+    const recipientBalanceObj = memberBalances.find(
+      (b) => b.user._id === paidTo.toString()
+    );
+
+    // Negative netBalance means debt; positive means credit
+    const payerTotalDebt = payerBalanceObj
+      ? Math.abs(Math.min(0, payerBalanceObj.netBalance))
+      : 0;
+
     const recipientTotalCredit = recipientBalanceObj
       ? Math.max(0, recipientBalanceObj.netBalance)
       : 0;
 
     if (payerTotalDebt === 0) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ message: 'You do not have any outstanding debt in this group' });
+      return res.status(400).json({
+        message: 'You do not have any outstanding debt in this group',
+      });
     }
 
     if (recipientTotalCredit === 0) {
-      await session.abortTransaction();
-      session.endSession();
-      return res.status(400).json({ message: 'Recipient is not owed any money in this group' });
+      return res.status(400).json({
+        message: 'Recipient is not owed any money in this group',
+      });
     }
 
-    // 5. Prevent settling more than either your total debt or the recipient's total credit
-    const maxSettleable = Math.min(payerTotalDebt, recipientTotalCredit);
+    // 5. Prevent over-settlement
+    const maxSettleable = Math.min(
+      payerTotalDebt,
+      recipientTotalCredit
+    );
+
     if (amount > maxSettleable) {
-      await session.abortTransaction();
-      session.endSession();
       return res.status(400).json({
         message: `Settlement amount (${amount}) exceeds allowable balance (${maxSettleable} paise)`,
       });
     }
 
-    // 6. Atomically create the settlement record
+    // 6. Create settlement atomically
     const [settlement] = await Expense.create(
       [
         {
@@ -278,19 +299,26 @@ const settleDebt = async (req, res) => {
     );
 
     await session.commitTransaction();
-    session.endSession();
 
     const populatedSettlement = await Expense.findById(settlement._id)
       .populate('paidBy', 'name email')
       .populate('splits.userId', 'name email');
 
     return res.status(201).json(populatedSettlement);
+
   } catch (error) {
-    await session.abortTransaction();
-    session.endSession();
-    return res.status(500).json({ message: error.message });
+    next(error);
+  } finally {
+    if (session) {
+      if (session.inTransaction()) {
+        await session.abortTransaction();
+      }
+
+      await session.endSession();
+    }
   }
 };
+
 
 
 module.exports = { addExpense, getGroupExpensesAndBalances, settleDebt };
