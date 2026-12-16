@@ -6,13 +6,18 @@ const mongoose = require('mongoose');
 // @route   POST /api/expenses
 const addExpense = async (req, res) => {
   try {
-    const { groupId, description, amount, paidBy, splitType = 'EQUAL', splits } = req.body;
+    const { groupId, description, amount, splitType = 'EQUAL', splits } = req.body;
 
     if (!groupId || !description || !amount || !Number.isInteger(amount) || amount <= 0) {
       return res.status(400).json({
         message: 'groupId, description, and a positive integer amount (in paise) are required',
       });
     }
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+        return res.status(400).json({
+            message: 'Invalid group ID'
+    });
+}
 
     const group = await Group.findById(groupId);
     if (!group) {
@@ -25,8 +30,28 @@ const addExpense = async (req, res) => {
       return res.status(403).json({ message: 'Not authorized to add expenses to this group' });
     }
 
-    const payerId = paidBy || req.user._id;
+    const payerId = req.user._id;
     let calculatedSplits = [];
+
+    if (splits !== undefined) {
+        if (!Array.isArray(splits)) {
+            return res.status(400).json({
+                message: 'Splits must be an array'
+            });
+        }
+
+        for (const split of splits) {
+            if (
+                !split ||
+                typeof split.userId !== 'string' ||
+                !/^[0-9a-fA-F]{24}$/.test(split.userId)
+            ) {
+                return res.status(400).json({
+                    message: 'Every split must contain a valid userId'
+                });
+            }
+        }
+    }
 
     if (splitType === 'EQUAL') {
       // Split among provided userIds, or all group members if none specified
@@ -34,6 +59,26 @@ const addExpense = async (req, res) => {
         splits && splits.length > 0
           ? splits.map((s) => s.userId.toString())
           : group.members.map((m) => m.toString());
+       
+       //Ensure no duplicates in participants
+       const uniqueParticipants = new Set(participants);
+
+        if (uniqueParticipants.size !== participants.length) {
+            return res.status(400).json({
+                message: 'Duplicate participants are not allowed'
+            });
+        }
+      
+       // Ensure whether partcipants are members of the group
+       const allMembersValid = participants.every(participantId =>
+            group.members.some(member =>
+                member.toString() === participantId
+            )
+        );
+
+      if (!allMembersValid) {
+        return res.status(400).json({ message: 'One or more participants are not members of the group' });
+      }
 
       const count = participants.length;
       const baseShare = Math.floor(amount / count);
