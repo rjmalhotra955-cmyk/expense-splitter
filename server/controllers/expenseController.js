@@ -13,6 +13,11 @@ const addExpense = async (req, res) => {
         message: 'groupId, description, and a positive integer amount (in paise) are required',
       });
     }
+    if (!mongoose.Types.ObjectId.isValid(groupId)) {
+        return res.status(400).json({
+            message: 'Invalid group ID'
+    });
+}
 
     const group = await Group.findById(groupId);
     if (!group) {
@@ -27,6 +32,26 @@ const addExpense = async (req, res) => {
 
     const payerId = req.user._id;
     let calculatedSplits = [];
+
+    if (splits !== undefined) {
+        if (!Array.isArray(splits)) {
+            return res.status(400).json({
+                message: 'Splits must be an array'
+            });
+        }
+
+        for (const split of splits) {
+            if (
+                !split ||
+                typeof split.userId !== 'string' ||
+                !/^[0-9a-fA-F]{24}$/.test(split.userId)
+            ) {
+                return res.status(400).json({
+                    message: 'Every split must contain a valid userId'
+                });
+            }
+        }
+    }
 
     if (splitType === 'EQUAL') {
       // Split among provided userIds, or all group members if none specified
