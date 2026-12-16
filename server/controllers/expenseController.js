@@ -34,6 +34,26 @@ const addExpense = async (req, res) => {
         splits && splits.length > 0
           ? splits.map((s) => s.userId.toString())
           : group.members.map((m) => m.toString());
+       
+       //Ensure no duplicates in participants
+       const uniqueParticipants = new Set(participants);
+
+        if (uniqueParticipants.size !== participants.length) {
+            return res.status(400).json({
+                message: 'Duplicate participants are not allowed'
+            });
+        }
+      
+       // Ensure whether partcipants are members of the group
+       const allMembersValid = participants.every(participantId =>
+            group.members.some(member =>
+                member.toString() === participantId
+            )
+        );
+
+      if (!allMembersValid) {
+        return res.status(400).json({ message: 'One or more participants are not members of the group' });
+      }
 
       const count = participants.length;
       const baseShare = Math.floor(amount / count);
